@@ -94,7 +94,10 @@ Never log passwords, tokens, authorization headers, full PAN data, provider secr
 
 The Tempo PVC protects data from ordinary pod replacement, but it is not a backup or a highly available trace store. Use an approved object-storage and recovery design before treating Tempo as production-durable. The Helm chart's default Kubernetes dashboards and rules do not provide application-specific dashboards or notification destinations. Configure and test alert receivers before relying on notifications.
 
-Monitoring and EFK are independent opt-in add-ons in each Terraform root. Confirm the target root's `enable_monitoring` and `enable_efk` values before planning. EFK state, credentials, data, and capacity are isolated per cluster.
+The approved observability stack is owned by the `fintech-enterprise-gitops-manifest`
+Argo CD repository. Terraform must not enable or deploy Prometheus, Grafana,
+Fluent Bit, Elasticsearch, Kibana, or Jaeger. Environment-specific deployment
+and data capacity are configured only in the Argo CD observability roots.
 
 ## Verification
 

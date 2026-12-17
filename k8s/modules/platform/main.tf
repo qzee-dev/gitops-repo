@@ -13,30 +13,8 @@ resource "terraform_data" "validate_config" {
     }
 
     precondition {
-      condition = !var.enable_monitoring || var.ingress_controller == "none" || (
-        endswith(local.grafana_hostname, var.ingress_domain_suffix) &&
-        endswith(local.prometheus_hostname, var.ingress_domain_suffix)
-      )
-      error_message = "Grafana and Prometheus hostnames must use ingress_domain_suffix."
-    }
-
-    precondition {
-      condition = !var.enable_efk || (
-        var.ingress_controller != "none" &&
-        length(trimspace(var.ingress_domain_suffix)) > 0 &&
-        endswith(local.kibana_hostname, var.ingress_domain_suffix)
-      )
-      error_message = "EFK requires an ingress controller and a Kibana hostname beneath ingress_domain_suffix."
-    }
-
-    precondition {
       condition     = var.ingress_controller != "alb" || length(trimspace(var.ingress_alb_certificate_arn)) > 0
       error_message = "ALB ingress requires an ACM certificate ARN."
-    }
-
-    precondition {
-      condition     = !var.enable_monitoring || length(var.grafana_admin_password) >= 16
-      error_message = "Monitoring requires a Grafana administrator password of at least 16 characters."
     }
 
     precondition {
@@ -96,37 +74,6 @@ module "cert_manager" {
   depends_on = [terraform_data.validate_config, module.pod_identity_agent]
 }
 
-module "monitoring" {
-  count  = var.enable_monitoring ? 1 : 0
-  source = "../addons/monitoring"
-
-  environment            = var.environment
-  chart_version          = var.kube_prometheus_stack_chart_version
-  grafana_admin_password = var.grafana_admin_password
-
-  depends_on = [terraform_data.validate_config]
-}
-
-module "logging" {
-  count  = var.enable_efk ? 1 : 0
-  source = "../addons/logging"
-
-  environment                 = var.environment
-  eck_operator_chart_version  = var.eck_operator_chart_version
-  elasticsearch_version       = var.elasticsearch_version
-  elasticsearch_node_count    = var.elasticsearch_node_count
-  elasticsearch_storage_size  = var.elasticsearch_storage_size
-  elasticsearch_storage_class = var.elasticsearch_storage_class
-  elasticsearch_cpu           = var.elasticsearch_cpu
-  elasticsearch_memory        = var.elasticsearch_memory
-  kibana_cpu                  = var.kibana_cpu
-  kibana_memory               = var.kibana_memory
-  fluent_bit_chart_version    = var.fluent_bit_chart_version
-  retention_days              = var.log_retention_days
-
-  depends_on = [terraform_data.validate_config]
-}
-
 module "frontend" {
   count  = var.enable_frontend ? 1 : 0
   source = "../addons/frontend"
@@ -162,19 +109,16 @@ module "ingress_envoy" {
   aws_region           = var.aws_region
   app_namespace        = var.app_namespace
   domain_suffix        = var.ingress_domain_suffix
-  grafana_hostname     = local.grafana_hostname
-  prometheus_hostname  = local.prometheus_hostname
   load_balancer_scheme = var.ingress_load_balancer_scheme
   route53_zone_id      = var.route53_zone_id
   acme_email           = var.acme_email
   acme_server          = var.acme_server
   enable_tls           = var.enable_cert_manager && var.enable_route53_dns01
   frontend_enabled     = var.enable_frontend
-  monitoring_enabled   = var.enable_monitoring
-  logging_enabled      = var.enable_efk
-  kibana_hostname      = local.kibana_hostname
+  monitoring_enabled   = false
+  logging_enabled      = false
 
-  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend, module.monitoring, module.logging]
+  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend]
 }
 
 module "ingress_nginx" {
@@ -186,19 +130,16 @@ module "ingress_nginx" {
   aws_region           = var.aws_region
   app_namespace        = var.app_namespace
   domain_suffix        = var.ingress_domain_suffix
-  grafana_hostname     = local.grafana_hostname
-  prometheus_hostname  = local.prometheus_hostname
   load_balancer_scheme = var.ingress_load_balancer_scheme
   route53_zone_id      = var.route53_zone_id
   acme_email           = var.acme_email
   acme_server          = var.acme_server
   enable_tls           = var.enable_cert_manager && var.enable_route53_dns01
   frontend_enabled     = var.enable_frontend
-  monitoring_enabled   = var.enable_monitoring
-  logging_enabled      = var.enable_efk
-  kibana_hostname      = local.kibana_hostname
+  monitoring_enabled   = false
+  logging_enabled      = false
 
-  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend, module.monitoring, module.logging]
+  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend]
 }
 
 module "ingress_f5_nginx" {
@@ -210,19 +151,16 @@ module "ingress_f5_nginx" {
   aws_region           = var.aws_region
   app_namespace        = var.app_namespace
   domain_suffix        = var.ingress_domain_suffix
-  grafana_hostname     = local.grafana_hostname
-  prometheus_hostname  = local.prometheus_hostname
   load_balancer_scheme = var.ingress_load_balancer_scheme
   route53_zone_id      = var.route53_zone_id
   acme_email           = var.acme_email
   acme_server          = var.acme_server
   enable_tls           = var.enable_cert_manager && var.enable_route53_dns01
   frontend_enabled     = var.enable_frontend
-  monitoring_enabled   = var.enable_monitoring
-  logging_enabled      = var.enable_efk
-  kibana_hostname      = local.kibana_hostname
+  monitoring_enabled   = false
+  logging_enabled      = false
 
-  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend, module.monitoring, module.logging]
+  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend]
 }
 
 module "ingress_alb" {
@@ -232,16 +170,13 @@ module "ingress_alb" {
   environment         = var.environment
   app_namespace       = var.app_namespace
   domain_suffix       = var.ingress_domain_suffix
-  grafana_hostname    = local.grafana_hostname
-  prometheus_hostname = local.prometheus_hostname
   certificate_arn     = var.ingress_alb_certificate_arn
   alb_scheme          = var.ingress_load_balancer_scheme
   frontend_enabled    = var.enable_frontend
-  monitoring_enabled  = var.enable_monitoring
-  logging_enabled     = var.enable_efk
-  kibana_hostname     = local.kibana_hostname
+  monitoring_enabled  = false
+  logging_enabled     = false
 
-  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.frontend, module.monitoring, module.logging]
+  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.frontend]
 }
 
 output "enabled_addons" {
@@ -250,8 +185,6 @@ output "enabled_addons" {
     local.needs_aws_load_balancer_controller ? "aws-load-balancer-controller" : "",
     var.enable_keda ? "keda" : "",
     var.enable_cert_manager ? "cert-manager" : "",
-    var.enable_monitoring ? "monitoring" : "",
-    var.enable_efk ? "efk" : "",
     var.enable_frontend ? "frontend" : "",
     var.ingress_controller != "none" ? var.ingress_controller : "",
     var.enable_argocd ? "argocd" : "",

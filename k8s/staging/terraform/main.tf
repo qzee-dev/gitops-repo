@@ -21,22 +21,6 @@ module "platform" {
   route53_zone_id                            = var.route53_zone_id
   acme_email                                 = var.acme_email
   acme_server                                = var.acme_server
-  enable_monitoring                          = var.enable_monitoring
-  enable_efk                                 = var.enable_efk
-  eck_operator_chart_version                 = var.eck_operator_chart_version
-  elasticsearch_version                      = var.elasticsearch_version
-  elasticsearch_node_count                   = var.elasticsearch_node_count
-  elasticsearch_storage_size                 = var.elasticsearch_storage_size
-  elasticsearch_storage_class                = var.elasticsearch_storage_class
-  elasticsearch_cpu                          = var.elasticsearch_cpu
-  elasticsearch_memory                       = var.elasticsearch_memory
-  kibana_cpu                                 = var.kibana_cpu
-  kibana_memory                              = var.kibana_memory
-  fluent_bit_chart_version                   = var.fluent_bit_chart_version
-  log_retention_days                         = var.log_retention_days
-  kibana_hostname                            = var.kibana_hostname
-  kube_prometheus_stack_chart_version        = var.kube_prometheus_stack_chart_version
-  grafana_admin_password                     = var.grafana_admin_password
   enable_frontend                            = var.enable_frontend
   frontend_image                             = var.frontend_image
   frontend_replicas                          = var.frontend_replicas
@@ -54,3 +38,4 @@ module "platform" {
 output "enabled_addons" {
   value = module.platform.enabled_addons
 }
+

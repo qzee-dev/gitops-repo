@@ -152,23 +152,21 @@ does not create those application records. See the [runbook](RUNBOOK.md) and
 [dev guide](k8s/dev/README.md) for input requirements, TLS, and endpoint
 details.
 
-## EFK logging
+## Observability ownership
 
-The Kubernetes platform includes an isolated Fluent Bit, Elasticsearch, and
-Kibana stack for each EKS environment. Elastic ECK manages Elasticsearch and
-Kibana; Fluent Bit collects container logs and sends them to that environment's
-Elasticsearch. The current rollout enables EFK in dev for validation, with
-staging and production configured but disabled pending approval.
+Observability is not owned by this Terraform repository. Prometheus, Grafana,
+Fluent Bit, Elasticsearch, Kibana, OpenTelemetry Collector, and Jaeger are
+deployed through the `fintech-enterprise-gitops-manifest` Argo CD observability
+roots. This repository owns cluster infrastructure and ingress only.
 
-Kibana is routed at `kibana.<ingress_domain_suffix>`; DNS records are managed
-separately. The default retention is 14 days. Elasticsearch snapshots and
-restore are not configured by this repository, so plan and test backups before
-enabling the stack in staging or production. See the
-[Kubernetes EFK design](k8s/README.md#efk-logging) and the
-[EFK operations runbook](RUNBOOK.md#efk-logging-operations) for capacity,
+See the [Kubernetes platform design](k8s/README.md) and the
+[observability operations runbook](RUNBOOK.md#monitoring-and-observability-operations) for infrastructure and
 deployment, access, and verification steps.
 
 ## Repository map
+
+- [`docs/OBSERVABILITY_DEPLOYMENT_RUNBOOK.md`](docs/OBSERVABILITY_DEPLOYMENT_RUNBOOK.md):
+  beginner-friendly staged and production observability deployment procedure.
 
 - [`Ecr-Repo/`](Ecr-Repo/README.md): immutable ECR repositories and the source
   repository's image-publisher role.

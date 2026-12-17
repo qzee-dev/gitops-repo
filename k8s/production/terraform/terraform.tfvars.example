@@ -25,20 +25,6 @@ acme_email                                 = "REPLACE_WITH_OPERATIONS_EMAIL"
 # This defaults to Let's Encrypt staging for safe initial testing. Change to
 # the approved production ACME directory before expecting trusted certificates.
 acme_server                         = "https://acme-staging-v02.api.letsencrypt.org/directory"
-enable_monitoring                   = true
-kube_prometheus_stack_chart_version = "93.1.1"
-enable_efk                          = false
-eck_operator_chart_version          = "3.5.0"
-elasticsearch_version               = "9.5.6"
-elasticsearch_node_count            = 3
-elasticsearch_storage_size          = "100Gi"
-elasticsearch_storage_class         = ""
-elasticsearch_cpu                   = "2"
-elasticsearch_memory                = "4Gi"
-kibana_cpu                          = "500m"
-kibana_memory                       = "1Gi"
-fluent_bit_chart_version            = "0.58.3"
-log_retention_days                  = 14
 enable_frontend                     = true
 frontend_image                      = "nginx:1.29.2-alpine"
 frontend_replicas                   = 2
@@ -46,7 +32,6 @@ frontend_replicas                   = 2
 # Production application ingress: Envoy requests an AWS-managed NLB.
 ingress_controller           = "envoy"
 ingress_domain_suffix        = "REPLACE_WITH_PRODUCTION_DNS_SUFFIX"
-kibana_hostname              = "REPLACE_WITH_PRODUCTION_KIBANA_HOSTNAME"
 ingress_load_balancer_scheme = "internal"
 ingress_alb_certificate_arn  = ""
 
@@ -55,5 +40,3 @@ enable_argocd              = true
 argocd_domain              = "REPLACE_WITH_PRODUCTION_PRIVATE_ARGOCD_HOSTNAME"
 argocd_acm_certificate_arn = "REPLACE_WITH_PRODUCTION_ARGOCD_ACM_CERTIFICATE_ARN"
 
-# Do not store this secret in tfvars. Provide it through a protected secret
-# source as TF_VAR_grafana_admin_password (at least 16 characters).

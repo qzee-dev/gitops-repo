@@ -79,81 +79,6 @@ variable "cert_manager_chart_version" {
   default = "1.17.2"
 }
 
-variable "enable_monitoring" {
-  type    = bool
-  default = true
-}
-
-variable "enable_efk" {
-  type    = bool
-  default = false
-}
-
-variable "eck_operator_chart_version" {
-  type    = string
-  default = "3.5.0"
-}
-
-variable "elasticsearch_version" {
-  type    = string
-  default = "9.5.6"
-}
-
-variable "elasticsearch_node_count" {
-  type    = number
-  default = 1
-}
-
-variable "elasticsearch_storage_size" {
-  type    = string
-  default = "20Gi"
-}
-
-variable "elasticsearch_storage_class" {
-  type    = string
-  default = ""
-}
-
-variable "elasticsearch_cpu" {
-  type    = string
-  default = "2"
-}
-
-variable "elasticsearch_memory" {
-  type    = string
-  default = "4Gi"
-}
-
-variable "kibana_cpu" {
-  type    = string
-  default = "500m"
-}
-
-variable "kibana_memory" {
-  type    = string
-  default = "1Gi"
-}
-
-variable "fluent_bit_chart_version" {
-  type    = string
-  default = "0.58.3"
-}
-
-variable "log_retention_days" {
-  type    = number
-  default = 14
-}
-
-variable "kibana_hostname" {
-  type    = string
-  default = ""
-}
-
-variable "kube_prometheus_stack_chart_version" {
-  type    = string
-  default = "93.1.1"
-}
-
 variable "enable_frontend" {
   type    = bool
   default = true
@@ -201,16 +126,6 @@ variable "ingress_domain_suffix" {
   default     = ""
 }
 
-variable "grafana_hostname" {
-  description = "Fully qualified hostname for the dev Grafana endpoint"
-  type        = string
-}
-
-variable "prometheus_hostname" {
-  description = "Fully qualified hostname for the dev Prometheus endpoint"
-  type        = string
-}
-
 variable "route53_zone_id" {
   description = "Public Route 53 hosted zone ID used for DNS-01"
   type        = string
@@ -247,12 +162,6 @@ variable "enable_route53_dns01" {
   default     = true
 }
 
-variable "grafana_admin_password" {
-  description = "Grafana administrator password; provide through TF_VAR_grafana_admin_password"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
 
 variable "frontend_image" {
   description = "Container image used by the sample frontend"

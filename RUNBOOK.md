@@ -9,6 +9,11 @@ on existing EKS clusters. It does not create the clusters, VPCs, worker nodes,
 or application Deployments, and it is not the application source or GitOps
 manifest source of truth.
 
+Observability components are also outside this Terraform source of truth:
+Prometheus, Grafana, Fluent Bit, Elasticsearch, Kibana, OpenTelemetry
+Collector, and Jaeger are deployed through the
+`fintech-enterprise-gitops-manifest` Argo CD observability roots.
+
 ## What each environment does
 
 | Environment | Terraform root | State | Default ingress | Application delivery |

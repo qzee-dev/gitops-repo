@@ -39,6 +39,7 @@ variable "enable_pod_identity_agent" {
   default = false
 }
 
+
 variable "enable_aws_load_balancer_controller" {
   type    = bool
   default = false
@@ -89,86 +90,6 @@ variable "acme_server" {
   default = "https://acme-staging-v02.api.letsencrypt.org/directory"
 }
 
-variable "enable_monitoring" {
-  type    = bool
-  default = true
-}
-
-variable "enable_efk" {
-  type    = bool
-  default = false
-}
-
-variable "eck_operator_chart_version" {
-  type    = string
-  default = "3.5.0"
-}
-
-variable "elasticsearch_version" {
-  type    = string
-  default = "9.5.6"
-}
-
-variable "elasticsearch_node_count" {
-  type    = number
-  default = 3
-}
-
-variable "elasticsearch_storage_size" {
-  type    = string
-  default = "100Gi"
-}
-
-variable "elasticsearch_storage_class" {
-  type    = string
-  default = ""
-}
-
-variable "elasticsearch_cpu" {
-  type    = string
-  default = "2"
-}
-
-variable "elasticsearch_memory" {
-  type    = string
-  default = "4Gi"
-}
-
-variable "kibana_cpu" {
-  type    = string
-  default = "500m"
-}
-
-variable "kibana_memory" {
-  type    = string
-  default = "1Gi"
-}
-
-variable "fluent_bit_chart_version" {
-  type    = string
-  default = "0.58.3"
-}
-
-variable "log_retention_days" {
-  type    = number
-  default = 14
-}
-
-variable "kibana_hostname" {
-  type    = string
-  default = ""
-}
-
-variable "kube_prometheus_stack_chart_version" {
-  type    = string
-  default = "93.1.1"
-}
-
-variable "grafana_admin_password" {
-  type      = string
-  sensitive = true
-  default   = ""
-}
 
 variable "enable_frontend" {
   type    = bool

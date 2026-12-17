@@ -1,5 +1,0 @@
-apiVersion: v2
-name: isolated-efk
-description: Elasticsearch and Kibana resources managed by ECK
-type: application
-version: 0.1.0
