@@ -29,6 +29,56 @@ spec:
                 port:
                   number: 80
 {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-gateway-{{ .Values.controller }}
+  namespace: {{ printf "%s-api-gateway" .Values.environment }}
+spec:
+  ingressClassName: {{ $className }}
+  {{ if .Values.tlsEnabled }}
+  tls:
+    - hosts:
+        - {{ .Values.hostnames.api | quote }}
+      secretName: api-gateway-wildcard-tls
+  {{ end }}
+  rules:
+    - host: {{ .Values.hostnames.api | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ printf "%s-api-gateway" .Values.environment }}
+                port:
+                  number: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-{{ .Values.controller }}
+  namespace: {{ printf "%s-web" .Values.environment }}
+spec:
+  ingressClassName: {{ $className }}
+  {{ if .Values.tlsEnabled }}
+  tls:
+    - hosts:
+        - {{ .Values.hostnames.frontend | quote }}
+      secretName: web-wildcard-tls
+  {{ end }}
+  rules:
+    - host: {{ .Values.hostnames.frontend | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ printf "%s-web" .Values.environment }}
+                port:
+                  number: 80
 {{- if .Values.monitoring.enabled }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -122,6 +172,58 @@ spec:
                 port:
                   number: 80
 {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-gateway-{{ .Values.controller }}
+  namespace: {{ printf "%s-api-gateway" .Values.environment }}
+  annotations:
+    alb.ingress.kubernetes.io/group.name: {{ .Values.alb.groupName | quote }}
+    alb.ingress.kubernetes.io/scheme: {{ .Values.alb.scheme | quote }}
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/certificate-arn: {{ .Values.alb.certificateArn | quote }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+spec:
+  ingressClassName: alb
+  rules:
+    - host: {{ .Values.hostnames.api | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ printf "%s-api-gateway" .Values.environment }}
+                port:
+                  number: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-{{ .Values.controller }}
+  namespace: {{ printf "%s-web" .Values.environment }}
+  annotations:
+    alb.ingress.kubernetes.io/group.name: {{ .Values.alb.groupName | quote }}
+    alb.ingress.kubernetes.io/scheme: {{ .Values.alb.scheme | quote }}
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/certificate-arn: {{ .Values.alb.certificateArn | quote }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+spec:
+  ingressClassName: alb
+  rules:
+    - host: {{ .Values.hostnames.frontend | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ printf "%s-web" .Values.environment }}
+                port:
+                  number: 80
 {{- if .Values.monitoring.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

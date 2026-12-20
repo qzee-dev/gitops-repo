@@ -27,12 +27,17 @@ module "platform" {
 
   ingress_controller           = var.ingress_controller
   ingress_domain_suffix        = var.ingress_domain_suffix
+  application_hostname         = var.application_hostname
+  api_hostname                 = var.api_hostname
+  grafana_hostname             = var.grafana_hostname
+  prometheus_hostname          = var.prometheus_hostname
+  kibana_hostname              = var.kibana_hostname
   ingress_load_balancer_scheme = var.ingress_load_balancer_scheme
+  ingress_service_type         = var.ingress_service_type
   ingress_alb_certificate_arn  = var.ingress_alb_certificate_arn
 
   enable_argocd              = var.enable_argocd
-  argocd_domain              = var.argocd_domain
-  argocd_acm_certificate_arn = var.argocd_acm_certificate_arn
+  argocd_domain = var.argocd_domain
 }
 
 output "enabled_addons" {

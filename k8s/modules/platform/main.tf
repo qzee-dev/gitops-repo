@@ -18,8 +18,13 @@ resource "terraform_data" "validate_config" {
     }
 
     precondition {
-      condition     = !var.enable_argocd || (length(trimspace(var.argocd_domain)) > 0 && length(trimspace(var.argocd_acm_certificate_arn)) > 0)
-      error_message = "Argo CD requires a domain and ACM certificate ARN."
+      condition     = !var.enable_argocd || (length(trimspace(var.argocd_domain)) > 0 && var.ingress_controller == "f5-nginx" && var.ingress_load_balancer_scheme == "internal" && var.ingress_service_type == "LoadBalancer" && var.enable_cert_manager && var.enable_route53_dns01)
+      error_message = "Argo CD requires a private domain, internal F5 NGINX LoadBalancer ingress, cert-manager, and Route 53 DNS-01."
+    }
+
+    precondition {
+      condition     = var.ingress_controller != "alb" || var.ingress_service_type == "LoadBalancer"
+      error_message = "The alb ingress controller requires an AWS LoadBalancer Service integration."
     }
   }
 }
@@ -91,13 +96,12 @@ module "argocd" {
   source = "../argocd-platform"
 
   environment         = var.environment
-  acm_certificate_arn = var.argocd_acm_certificate_arn
-  argocd_domain       = var.argocd_domain
-  owner               = var.owner
-  cost_center         = var.cost_center
-  project_name        = var.project_name
+  argocd_domain = var.argocd_domain
+  owner         = var.owner
+  cost_center   = var.cost_center
+  project_name  = var.project_name
 
-  depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller]
+  depends_on = [terraform_data.validate_config, module.cert_manager, module.ingress_f5_nginx]
 }
 
 module "ingress_envoy" {
@@ -109,7 +113,13 @@ module "ingress_envoy" {
   aws_region           = var.aws_region
   app_namespace        = var.app_namespace
   domain_suffix        = var.ingress_domain_suffix
+  application_hostname = local.application_hostname
+  api_hostname         = local.api_hostname
+  grafana_hostname     = local.grafana_hostname
+  prometheus_hostname  = local.prometheus_hostname
+  kibana_hostname      = local.kibana_hostname
   load_balancer_scheme = var.ingress_load_balancer_scheme
+  ingress_service_type = var.ingress_service_type
   route53_zone_id      = var.route53_zone_id
   acme_email           = var.acme_email
   acme_server          = var.acme_server
@@ -130,7 +140,13 @@ module "ingress_nginx" {
   aws_region           = var.aws_region
   app_namespace        = var.app_namespace
   domain_suffix        = var.ingress_domain_suffix
+  application_hostname = local.application_hostname
+  api_hostname         = local.api_hostname
+  grafana_hostname     = local.grafana_hostname
+  prometheus_hostname  = local.prometheus_hostname
+  kibana_hostname      = local.kibana_hostname
   load_balancer_scheme = var.ingress_load_balancer_scheme
+  ingress_service_type = var.ingress_service_type
   route53_zone_id      = var.route53_zone_id
   acme_email           = var.acme_email
   acme_server          = var.acme_server
@@ -151,7 +167,13 @@ module "ingress_f5_nginx" {
   aws_region           = var.aws_region
   app_namespace        = var.app_namespace
   domain_suffix        = var.ingress_domain_suffix
+  application_hostname = local.application_hostname
+  api_hostname         = local.api_hostname
+  grafana_hostname     = local.grafana_hostname
+  prometheus_hostname  = local.prometheus_hostname
+  kibana_hostname      = local.kibana_hostname
   load_balancer_scheme = var.ingress_load_balancer_scheme
+  ingress_service_type = var.ingress_service_type
   route53_zone_id      = var.route53_zone_id
   acme_email           = var.acme_email
   acme_server          = var.acme_server
@@ -159,6 +181,8 @@ module "ingress_f5_nginx" {
   frontend_enabled     = var.enable_frontend
   monitoring_enabled   = false
   logging_enabled      = false
+  argocd_enabled       = var.enable_argocd
+  argocd_hostname      = var.argocd_domain
 
   depends_on = [terraform_data.validate_config, module.aws_load_balancer_controller, module.cert_manager, module.frontend]
 }
@@ -169,7 +193,12 @@ module "ingress_alb" {
 
   environment         = var.environment
   app_namespace       = var.app_namespace
-  domain_suffix       = var.ingress_domain_suffix
+  domain_suffix        = var.ingress_domain_suffix
+  application_hostname = local.application_hostname
+  api_hostname         = local.api_hostname
+  grafana_hostname     = local.grafana_hostname
+  prometheus_hostname  = local.prometheus_hostname
+  kibana_hostname      = local.kibana_hostname
   certificate_arn     = var.ingress_alb_certificate_arn
   alb_scheme          = var.ingress_load_balancer_scheme
   frontend_enabled    = var.enable_frontend

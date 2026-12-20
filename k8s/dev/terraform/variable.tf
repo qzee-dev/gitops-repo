@@ -94,6 +94,17 @@ variable "ingress_load_balancer_scheme" {
   }
 }
 
+variable "ingress_service_type" {
+  description = "Ingress gateway Service type; ClusterIP or NodePort for a network-owned shared NLB"
+  type        = string
+  default     = "LoadBalancer"
+
+  validation {
+    condition     = contains(["LoadBalancer", "ClusterIP", "NodePort"], var.ingress_service_type)
+    error_message = "ingress_service_type must be LoadBalancer, ClusterIP, or NodePort."
+  }
+}
+
 variable "enable_argocd" {
   type    = bool
   default = false
@@ -104,10 +115,6 @@ variable "argocd_domain" {
   default = ""
 }
 
-variable "argocd_acm_certificate_arn" {
-  type    = string
-  default = ""
-}
 
 variable "ingress_controller" {
   description = "Controller for this environment: envoy, nginx, alb, or f5-nginx"
@@ -124,6 +131,41 @@ variable "ingress_domain_suffix" {
   description = "DNS suffix for ingress endpoints, such as dev.example.com"
   type        = string
   default     = ""
+}
+
+variable "application_hostname" {
+  description = "Optional explicit public application hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "api_hostname" {
+  description = "Optional explicit public API Gateway hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "grafana_hostname" {
+  description = "Optional explicit private Grafana hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "prometheus_hostname" {
+  description = "Optional explicit private Prometheus hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "kibana_hostname" {
+  description = "Optional explicit private Kibana hostname"
+  type        = string
+  default     = null
+  nullable    = true
 }
 
 variable "route53_zone_id" {

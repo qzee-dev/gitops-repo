@@ -11,7 +11,8 @@ resource "helm_release" "routes" {
     appNamespace = var.app_namespace
     domainSuffix = var.domain_suffix
     hostnames = {
-      frontend   = "app.${var.domain_suffix}"
+      frontend   = length(trimspace(var.application_hostname)) > 0 ? var.application_hostname : "app.${var.domain_suffix}"
+      api        = length(trimspace(var.api_hostname)) > 0 ? var.api_hostname : "api.${var.domain_suffix}"
       grafana    = var.grafana_hostname
       prometheus = var.prometheus_hostname
     }

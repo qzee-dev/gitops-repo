@@ -12,21 +12,18 @@ server:
   replicas: 2
   ingress:
     enabled: true
-    controller: aws
-    ingressClassName: alb
+    controller: generic
+    ingressClassName: f5-nginx
     hostname: ${argocd_domain}
-    tls: false
+    tls:
+      - hosts:
+          - ${argocd_domain}
+        secretName: argocd-server-tls
     annotations:
-      alb.ingress.kubernetes.io/scheme: internal
-      alb.ingress.kubernetes.io/target-type: ip
-      alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
-      alb.ingress.kubernetes.io/certificate-arn: "${acm_certificate_arn}"
-      alb.ingress.kubernetes.io/tags: "Owner=${owner},ManagedBy=AWSLoadBalancerController,Environment=${environment},CostCenter=${cost_center},Project=${project_name},Service=argocd"
-      alb.ingress.kubernetes.io/ssl-redirect: "443"
-      alb.ingress.kubernetes.io/backend-protocol: HTTPS
-      alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS
-      alb.ingress.kubernetes.io/healthcheck-path: /healthz
-      alb.ingress.kubernetes.io/success-codes: "200"
+      nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+      nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
   resources:
     requests:
       cpu: 250m

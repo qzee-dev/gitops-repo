@@ -17,12 +17,12 @@ resource "helm_release" "f5_nginx_ingress" {
         default = false
       }
       service = {
-        type = "LoadBalancer"
-        annotations = {
+        type = var.ingress_service_type
+        annotations = var.ingress_service_type == "LoadBalancer" ? {
           "service.beta.kubernetes.io/aws-load-balancer-type"            = "external"
           "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type" = "ip"
           "service.beta.kubernetes.io/aws-load-balancer-scheme"          = var.load_balancer_scheme
-        }
+        } : {}
       }
     }
   })]
@@ -42,7 +42,8 @@ resource "helm_release" "routes" {
     appNamespace = var.app_namespace
     domainSuffix = var.domain_suffix
     hostnames = {
-      frontend   = "app.${var.domain_suffix}"
+      frontend   = length(trimspace(var.application_hostname)) > 0 ? var.application_hostname : "app.${var.domain_suffix}"
+      api        = length(trimspace(var.api_hostname)) > 0 ? var.api_hostname : "api.${var.domain_suffix}"
       grafana    = var.grafana_hostname
       prometheus = var.prometheus_hostname
     }
@@ -52,6 +53,10 @@ resource "helm_release" "routes" {
       enabled        = var.logging_enabled
       kibanaHostname = var.kibana_hostname
       kibanaService  = "kibana-kb-http"
+    }
+    argocd = {
+      enabled  = var.argocd_enabled
+      hostname = var.argocd_hostname
     }
     tlsEnabled = var.enable_tls
     issuer = {

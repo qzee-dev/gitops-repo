@@ -27,14 +27,21 @@ enable_frontend                            = true
 frontend_image                             = "nginx:1.29.2-alpine"
 frontend_replicas                          = 2
 
-# Staging application ingress: ALB requires an ACM certificate in this region.
-ingress_controller           = "alb"
-ingress_domain_suffix        = "REPLACE_WITH_STAGING_DNS_SUFFIX"
+# Staging application ingress: reuse F5 NGINX for a private internal endpoint.
+ingress_controller           = "f5-nginx"
+ingress_domain_suffix        = "staging.example.com"
+application_hostname         = "app.example.com"
+api_hostname                 = "api.staging.example.com"
+grafana_hostname             = "grafana.internal.example.com"
+prometheus_hostname          = "prometheus.internal.example.com"
+kibana_hostname              = "kibana.internal.example.com"
 ingress_load_balancer_scheme = "internal"
-ingress_alb_certificate_arn  = "REPLACE_WITH_STAGING_INGRESS_ACM_CERTIFICATE_ARN"
+ingress_alb_certificate_arn  = ""
+# Shared-NLB migration: set ClusterIP or NodePort only after the network owner
+# has implemented target registration and routing.
+ingress_service_type = "LoadBalancer"
 
 # Staging Argo CD endpoint.
 enable_argocd              = true
 argocd_domain              = "REPLACE_WITH_STAGING_PRIVATE_ARGOCD_HOSTNAME"
-argocd_acm_certificate_arn = "REPLACE_WITH_STAGING_ARGOCD_ACM_CERTIFICATE_ARN"
 

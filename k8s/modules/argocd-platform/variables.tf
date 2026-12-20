@@ -3,13 +3,8 @@ variable "environment" {
   type        = string
 }
 
-variable "acm_certificate_arn" {
-  description = "ACM certificate ARN for the Argo CD HTTPS ALB"
-  type        = string
-}
-
 variable "argocd_domain" {
-  description = "DNS hostname for the internal Argo CD ALB"
+  description = "Private DNS hostname for internal Argo CD ingress"
   type        = string
 
   validation {
@@ -22,6 +17,12 @@ variable "argocd_chart_version" {
   description = "Pinned Argo CD Helm chart version"
   type        = string
   default     = "9.0.0"
+}
+
+variable "certificate_cluster_issuer" {
+  description = "Existing cert-manager ClusterIssuer used for Argo CD DNS-01 TLS"
+  type        = string
+  default     = "letsencrypt-dns01"
 }
 
 variable "owner" {

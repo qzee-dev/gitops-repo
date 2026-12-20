@@ -59,7 +59,8 @@ Fluent Bit, Elasticsearch, Kibana, or Jaeger resources.
 
 **Current status:** the default ALB option creates AWS-LBC-managed ALB
 Ingress resources. It does not use a network-owned shared NLB, and the staging
-Argo CD endpoint also uses an AWS-LBC-managed ALB.
+Argo CD reuse the staging F5 NGINX ingress and a DNS-01 certificate instead
+of creating a dedicated AWS ALB.
 
 **Intended shared-NLB role:** the network owner supplies a staging-specific
 listener/target group. Staging's root would own a staging ingress gateway and

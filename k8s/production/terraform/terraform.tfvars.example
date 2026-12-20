@@ -24,19 +24,26 @@ route53_zone_id                            = "REPLACE_WITH_PRODUCTION_ROUTE53_ZO
 acme_email                                 = "REPLACE_WITH_OPERATIONS_EMAIL"
 # This defaults to Let's Encrypt staging for safe initial testing. Change to
 # the approved production ACME directory before expecting trusted certificates.
-acme_server                         = "https://acme-staging-v02.api.letsencrypt.org/directory"
+acme_server                         = "acme_server = "https://acme-v02.api.letsencrypt.org/directory"
 enable_frontend                     = true
 frontend_image                      = "nginx:1.29.2-alpine"
 frontend_replicas                   = 2
 
-# Production application ingress: Envoy requests an AWS-managed NLB.
-ingress_controller           = "envoy"
-ingress_domain_suffix        = "REPLACE_WITH_PRODUCTION_DNS_SUFFIX"
+# Production application ingress: reuse F5 NGINX for a private internal endpoint.
+ingress_controller           = "f5-nginx"
+ingress_domain_suffix        = "production.example.com"
+application_hostname         = null
+api_hostname                 = null
+grafana_hostname             = null
+prometheus_hostname          = null
+kibana_hostname              = null
 ingress_load_balancer_scheme = "internal"
 ingress_alb_certificate_arn  = ""
+# Shared-NLB migration: set ClusterIP or NodePort only after the network owner
+# has implemented target registration and routing.
+ingress_service_type = "LoadBalancer"
 
 # Production Argo CD endpoint.
 enable_argocd              = true
 argocd_domain              = "REPLACE_WITH_PRODUCTION_PRIVATE_ARGOCD_HOSTNAME"
-argocd_acm_certificate_arn = "REPLACE_WITH_PRODUCTION_ARGOCD_ACM_CERTIFICATE_ARN"
 

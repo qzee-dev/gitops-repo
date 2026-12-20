@@ -119,6 +119,41 @@ variable "ingress_domain_suffix" {
   default = ""
 }
 
+variable "application_hostname" {
+  description = "Optional explicit public application hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "api_hostname" {
+  description = "Optional explicit public API Gateway hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "grafana_hostname" {
+  description = "Optional explicit private Grafana hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "prometheus_hostname" {
+  description = "Optional explicit private Prometheus hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "kibana_hostname" {
+  description = "Optional explicit private Kibana hostname"
+  type        = string
+  default     = null
+  nullable    = true
+}
+
 variable "ingress_load_balancer_scheme" {
   type    = string
   default = "internal"
@@ -126,6 +161,17 @@ variable "ingress_load_balancer_scheme" {
   validation {
     condition     = contains(["internal", "internet-facing"], var.ingress_load_balancer_scheme)
     error_message = "ingress_load_balancer_scheme must be internal or internet-facing."
+  }
+}
+
+variable "ingress_service_type" {
+  description = "Kubernetes Service type for the selected ingress gateway"
+  type        = string
+  default     = "LoadBalancer"
+
+  validation {
+    condition     = contains(["LoadBalancer", "ClusterIP", "NodePort"], var.ingress_service_type)
+    error_message = "ingress_service_type must be LoadBalancer, ClusterIP, or NodePort."
   }
 }
 
@@ -144,7 +190,3 @@ variable "argocd_domain" {
   default = ""
 }
 
-variable "argocd_acm_certificate_arn" {
-  type    = string
-  default = ""
-}

@@ -10,6 +10,16 @@ variable "domain_suffix" {
   type = string
 }
 
+variable "application_hostname" {
+  type    = string
+  default = ""
+}
+
+variable "api_hostname" {
+  type    = string
+  default = ""
+}
+
 variable "grafana_hostname" {
   type = string
 }

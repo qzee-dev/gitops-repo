@@ -5,6 +5,10 @@ does not create clusters, VPCs, or worker nodes.
 
 ## Architecture
 
+For the full module, variable, provider, state, route, certificate, and
+resource wiring map, see
+[CONFIGURATION.md](CONFIGURATION.md).
+
 ```mermaid
 flowchart TD
     Dev["k8s/dev/terraform"] --> DevPlatform["Platform call<br/>dev inputs"]
@@ -48,6 +52,10 @@ Keep each cluster resource under one Terraform owner.
 | Production | `envoy` | Enabled | Disabled |
 
 The ingress input accepts `none`, `envoy`, `nginx`, `f5-nginx`, or `alb`.
+For all controllers, the routes chart exposes `<environment>-web` at
+`application_hostname` and `<environment>-api-gateway` at `api_hostname`.
+The defaults are `app.<ingress_domain_suffix>` and
+`api.<ingress_domain_suffix>`.
 Add-on flags (KEDA, cert-manager, Route 53 DNS-01, monitoring, frontend, and
 Argo CD) are configured separately in each root's local tfvars or through
 `TF_VAR_*`. The defaults differ by environment; see its README and
@@ -102,9 +110,8 @@ current ingress modules functional:
 - Envoy, ingress-nginx, and F5 NGINX currently request a new NLB using a
   Kubernetes `LoadBalancer` Service. The `alb` option creates ALB Ingress
   resources reconciled by the AWS Load Balancer Controller.
-- Staging and production Argo CD also currently expose their server through
-  an AWS-LBC-managed ALB. Disabling the controller requires redesigning that
-  endpoint too, or disabling Argo CD.
+- Staging and production Argo CD use the selected internal F5 NGINX ingress
+  and DNS-01 TLS. A dedicated Argo CD ALB is not created.
 
 ### Intended cross-environment scenario
 
@@ -167,6 +174,23 @@ Implement and test the integration before changing environment flags:
    the network stack remains the only owner of the shared NLB and that plans
    preserve ingress gateways, healthy targets, Argo CD (if retained), and
    application endpoints.
+
+The repository now provides an opt-in `ingress_service_type` input:
+
+- `LoadBalancer` preserves the existing AWS-managed ingress behavior.
+- `ClusterIP` removes the AWS LoadBalancer Service; it is the preferred target
+  mode for a network-owned private entry point.
+- `NodePort` supports a node-target design but requires separate security and
+  health-check approval.
+
+The default remains `LoadBalancer`, so existing Terraform configurations do
+not change behavior. For staging or production, add the input to the platform
+root or pass it explicitly to `modules/platform` before an environment cutover.
+
+Follow the [shared-NLB migration runbook](../RUNBOOK.md#shared-nlb-migration-runbook)
+for the ordered cutover, validation, and rollback procedure.
+Use the [simple shared-NLB implementation runbook](SHARED_NLB_IMPLEMENTATION_RUNBOOK.md)
+for a short, step-by-step implementation checklist.
 
 Only after that implementation exists should an environment use a
 non-`none` ingress with `enable_aws_load_balancer_controller = false`. Until

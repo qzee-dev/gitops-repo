@@ -296,6 +296,123 @@ staging. Keep that endpoint for certificate testing; change it to the
 approved production ACME directory before expecting publicly trusted
 certificates.
 
+## Ingress controller migration runbook
+
+Use this procedure to change `ingress_controller` between `none`, `envoy`,
+`nginx`, `f5-nginx`, and `alb`. This changes platform edge routing. It does not
+change application workload definitions in
+`fintech-enterprise-gitops-manifest`.
+
+### Source-of-truth responsibilities
+
+| Repository | Owns |
+| --- | --- |
+| `gitops-repo` | EKS add-ons, ingress controller, edge routes, certificates, load balancers, DNS integration |
+| `fintech-enterprise-gitops-manifest` | Application images, Helm values, Deployments, Services, scaling, NetworkPolicies |
+| `fintech-platform` | Service source code and immutable image promotion |
+
+The manifest repository remains the application source of truth. The platform
+repository chooses how the edge exposes application Services.
+
+### Inputs
+
+Set these in the selected environment root:
+
+```hcl
+ingress_controller    = "envoy" # none, envoy, nginx, f5-nginx, or alb
+ingress_domain_suffix = "staging.example.com"
+application_hostname  = "app.staging.example.com"
+api_hostname          = "api.staging.example.com"
+ingress_service_type  = "LoadBalancer"
+```
+
+For ALB, also set `ingress_alb_certificate_arn`. For DNS-01 TLS, set
+`enable_cert_manager`, `enable_route53_dns01`, `route53_zone_id`, and
+`acme_email`.
+
+The routes chart creates these application routes:
+
+- Web: `application_hostname`
+- API Gateway: `api_hostname`
+- Grafana and Prometheus: configured platform hostnames
+
+When `application_hostname` or `api_hostname` is `null`, the platform derives
+`app.<ingress_domain_suffix>` and `api.<ingress_domain_suffix>`.
+
+### Cutover procedure
+
+1. Confirm that staging and production ApplicationSet applications are healthy
+   and that `staging-web`, `staging-api-gateway`, `production-web`, and
+   `production-api-gateway` Services exist.
+2. Confirm DNS ownership and that the new certificate covers every public
+   hostname. For ALB, the certificate ARN must be in the target AWS region.
+3. Confirm network access to ingress namespaces and update application
+   `networkPolicy.ingressNamespaces` or `networkPolicy.ingressCidrs` in the
+   manifest repository if the controller namespace or source CIDR is new.
+4. Update one environment root and create a plan:
+
+   ```sh
+   cd k8s/<environment>/terraform
+   terraform plan -out=<environment>-controller.tfplan
+   terraform show <environment>-controller.tfplan
+   ```
+
+5. Review controller install/uninstall, Helm replacements, route kind changes,
+   load balancer changes, certificate changes, and AWS Load Balancer Controller
+   dependencies. The ALB controller is required for ALB routes and Argo CD
+   exposure. Envoy, community NGINX, and F5 NGINX remain supported with AWS
+   managed `LoadBalancer` Services.
+6. Apply only after staging validation:
+
+   ```sh
+   terraform apply <environment>-controller.tfplan
+   rm <environment>-controller.tfplan
+   ```
+
+7. Create or update external DNS records to point the web and API hostnames at
+   the new ingress load balancer.
+8. Validate in the target environment:
+
+   ```sh
+   kubectl get gatewayclass,gateways,httproutes -A
+   kubectl get ingress -A
+   kubectl get pods,svc -n edge-gateway
+   kubectl get pods,svc -n staging-web
+   kubectl get pods,svc -n staging-api-gateway
+   curl -vk --resolve app.staging.example.com:443:<LB_IP> \
+     https://app.staging.example.com/
+   curl -vk --resolve api.staging.example.com:443:<LB_IP> \
+     https://api.staging.example.com/health
+   ```
+
+9. Confirm the response host, TLS certificate, web application, API health,
+   pod readiness, and application logs. Verify no NetworkPolicy drop entries or
+   403/502/503 responses.
+
+### Controller-specific checks
+
+- `alb`: keep `ingress_service_type = "LoadBalancer"`; verify the AWS Load
+  Balancer Controller, ACM certificate, target groups, and ALB security rules.
+- `envoy`: verify GatewayClass `envoy`, the Envoy Gateway proxy Service, and
+  HTTPRoutes.
+- `nginx`: verify the `nginx` IngressClass and namespace `ingress-nginx`.
+- `f5-nginx`: verify the `f5-nginx` IngressClass and namespace
+  `f5-nginx-ingress`.
+- `none`: verify that no application edge route is expected. Re-enable a
+  controller before restoring public access.
+
+### Rollback
+
+1. Restore the previous `ingress_controller`, hostname, certificate, and
+   `ingress_service_type` values.
+2. Run `terraform plan` and inspect replacements and destructive changes.
+3. Apply the reviewed plan.
+4. Restore the previous DNS record before or at the controller cutover, based
+   on DNS TTL and the approved maintenance window.
+5. Confirm both web and API health and application NetworkPolicies. If a route
+   was removed, remove stale DNS or certificate records only after clients stop
+   using the old endpoint.
+
 ## After applying
 
 Confirm Terraform completed successfully and that the resulting resources
@@ -551,6 +668,262 @@ and deletion. In particular:
   Balancer Controller. A shared-NLB design requires implementation and
   testing before changing these settings. See the [Kubernetes architecture
   guide](k8s/README.md).
+
+## Shared-NLB migration runbook
+
+Use this procedure only after the network owner and the platform owner have
+approved the target-routing design. This change removes AWS-created load
+balancers; it does not create or attach a shared network load balancer
+automatically.
+
+### 1. Decide the routing contract
+
+Before changing Terraform, record the following decisions in the change
+ticket:
+
+| Decision | Owner | Required value |
+| --- | --- | --- |
+| Environment selection | Network team | Listener port, SNI, or HTTP Layer 7 routing |
+| Target type | Network team | Pod IP or node IP |
+| Shared entry point | Network team | Private ALB or NLB, plus listener details |
+| Target registration | Network team | Nodes, pods, or a central proxy |
+| Target health check | Network team | HTTP or HTTPS path and port |
+| TLS termination | Network team and certificate owner | Shared proxy, ingress, or ACM/ACM Private CA |
+| Private DNS | DNS owner | One private hostname for each approved endpoint |
+| Network authorization | Security/network team | CIDRs, security groups, Transit Gateway, VPN, and Direct Connect |
+| Argo CD exposure | Platform owner | Keep private ALB for now or route it through the ingress |
+
+A shared NLB cannot route HTTP by `Host` header. If the shared entry point is
+an NLB, it must use separate listener ports, SNI, or a private ALB/L7 proxy in
+front of the environment ingress.
+
+### 2. Prepare the environment ingress
+
+Keep the existing `LoadBalancer` value until target registration is ready:
+
+```hcl
+ingress_service_type = "LoadBalancer"
+```
+
+After the network team has a healthy shared-NLB target path, change the selected
+ingress gateway to `ClusterIP`:
+
+```hcl
+ingress_service_type = "ClusterIP"
+```
+
+For this repository, `ClusterIP` is the preferred target mode because the
+shared network entry point owns external traffic. `NodePort` is allowed for
+node-IP target designs, but it requires node security-group and health-check
+approval.
+
+Supported combinations:
+
+| Ingress | Shared-NLB Service | AWS Load Balancer Controller |
+| --- | --- | --- |
+| `envoy` | `ClusterIP` or `NodePort` | Disabled only after AWS-LBC resources are gone |
+| `nginx` | `ClusterIP` or `NodePort` | Disabled only after AWS-LBC resources are gone |
+| `f5-nginx` | `ClusterIP` or `NodePort` | Disabled only after AWS-LBC resources are gone |
+| `alb` | AWS Load Balancer only | Required |
+| `none` | No platform ingress | Required only for separate resources |
+
+Do not use `TargetGroupBinding` alone as the target-registration method if the
+goal is to remove AWS Load Balancer Controller. AWS Load Balancer Controller
+owns and reconciles `TargetGroupBinding`.
+
+### 3. Add the environment routes
+
+Create or confirm these hostnames before exposing private operations:
+
+```text
+app.<environment>.<domain>
+grafana.<environment>.<domain>
+prometheus.<environment>.<domain>
+jaeger.<environment>.<domain>
+argocd.<environment>.<domain>
+kibana.<environment>.<domain>
+```
+
+The public application hostname may be internet-facing. Operations hostnames
+must be private and restricted to approved corporate networks.
+
+For NGINX or F5 NGINX, routes remain Kubernetes `Ingress` resources. For
+Envoy, routes remain Gateway API `HTTPRoute` resources. For ALB, AWS Load
+Balancer Controller remains responsible for the route.
+
+Do not publish private Grafana, Prometheus, Jaeger, Kibana, or Argo CD
+hostnames in public DNS.
+
+### 4. Move certificates
+
+For public application traffic:
+
+1. Keep a public Route 53 hosted zone for DNS-01 or an approved corporate
+   certificate process.
+2. Keep cert-manager enabled while DNS-01 certificates are required.
+3. Confirm the certificate Secret is generated in the workload namespace.
+4. Use staging Let's Encrypt certificates for validation before production.
+
+For private operations traffic:
+
+1. Use an approved corporate/private certificate or a permitted public
+   certificate.
+2. Terminate TLS at the ingress or the shared private ALB/proxy.
+3. Keep private hostnames out of public DNS.
+4. Confirm certificate trust from every approved network.
+
+Do not put private keys or ACM certificate private material in Terraform
+variables or Git.
+
+### 5. Move Argo CD
+
+The current Argo CD module creates an internal AWS ALB. Do not set
+`enable_argocd = false` only to remove AWS Load Balancer Controller; this
+destroys the environment's Argo CD deployment.
+
+During migration, choose one of these safe states:
+
+- **Temporary:** Keep `enable_argocd = true` and keep the internal ALB. This
+  retains AWS Load Balancer Controller in the environment.
+- **Shared ingress:** Disable the Argo CD ALB ingress in a future
+  implementation and create an Ingress/HTTPRoute through the selected
+  environment ingress instead. Then remove AWS Load Balancer Controller only
+  when no remaining resource uses it.
+
+Until the shared-ingress implementation is enabled, the documented Argo CD
+cutover is not complete. Do not change both ingress and Argo CD in an
+uncontrolled first apply.
+
+### 6. Get the initial password
+
+Run from an approved private workstation or cluster runner:
+
+```sh
+kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 --decode
+echo
+```
+
+Immediately after first login:
+
+1. Change or rotate the admin password.
+2. Configure SSO or OIDC.
+3. Create least-privilege Argo CD roles.
+4. Disable the initial admin account after SSO works.
+5. Store break-glass credentials in the approved secrets system.
+
+Never put the password in Terraform variables, state output, CI logs, support
+tickets, or Git.
+
+### 7. Apply one environment at a time
+
+Back up state and run each environment from its own directory:
+
+```sh
+cd k8s/dev/terraform
+terraform init -backend-config=backend.hcl
+terraform plan -out="$HOME/dev.shared-nlb.tfplan"
+terraform show -no-color "$HOME/dev.shared-nlb.tfplan" > "$HOME/dev.shared-nlb.plan.txt"
+```
+
+Review the plan for replacements or deletions. Confirm resources will remain
+in the dev state and that no staging or production resource is targeted.
+
+Apply only after network target health is confirmed:
+
+```sh
+terraform apply "$HOME/dev.shared-nlb.tfplan"
+terraform output
+```
+
+Repeat separately for staging and production. Do not run multiple environment
+roots concurrently.
+
+### 8. Validate before DNS cutover
+
+Check the ingress:
+
+```sh
+kubectl get pods -n f5-nginx-ingress
+kubectl get pods -n ingress-nginx
+kubectl get pods -n envoy-gateway-system
+kubectl get service -A
+kubectl get ingress -A
+kubectl get httproute -A
+kubectl get endpointslices -A
+```
+
+From an approved private network or private runner, test the backend by
+internal Kubernetes DNS or by port forwarding first:
+
+```sh
+kubectl -n dev port-forward service/frontend 8080:80
+curl --fail http://127.0.0.1:8080/
+```
+
+Validate target health and routing from the network team before changing DNS:
+
+```text
+1. Shared entry-point listener is healthy.
+2. Environment target group reports healthy targets.
+3. Target group routes to the ingress Gateway/Ingress controller.
+4. Kubernetes Ingress/HTTPRoute selects the correct Service.
+5. Service selects the correct pod endpoints.
+6. Pod responds through its health endpoint.
+```
+
+Then test a private hostname only after private DNS is available:
+
+```sh
+curl --fail -I https://app.dev.example.com/
+curl --fail -I https://grafana.dev.example.com/
+curl --fail -I https://argocd.dev.example.com/
+```
+
+### 9. Remove AWS Load Balancer Controller safely
+
+Only disable AWS Load Balancer Controller after all of these are true:
+
+- The ingress `LoadBalancer` Service is no longer requested.
+- No ALB Ingress resource remains.
+- Argo CD is no longer using AWS-LBC-managed ALB ingress.
+- No `TargetGroupBinding` or AWS-LBC-created resource remains in the state.
+- The shared network entry point has healthy targets.
+- Private DNS and TLS are validated.
+- A rollback plan is ready.
+
+Set one or more values only in the reviewed environment:
+
+```hcl
+ingress_service_type                  = "ClusterIP"
+enable_aws_load_balancer_controller = false
+```
+
+The platform's derived dependency logic will also check Argo CD and ingress
+selection. If `enable_argocd = true` or `ingress_controller = "alb"`, the AWS
+Load Balancer Controller remains required.
+
+For all environments, run `terraform plan` and inspect the
+`enabled_addons` output before apply.
+
+### 10. Rollback
+
+If traffic becomes unavailable:
+
+1. Stop further environment promotions.
+2. Restore the previous Terraform variables or saved plan.
+3. Restore `ingress_service_type = "LoadBalancer"` if direct AWS ingress was the
+   previous configuration.
+4. Restore AWS Load Balancer Controller if ALB or direct NLB resources are
+   enabled.
+5. Restore private DNS or the central proxy rule.
+6. Re-run `terraform plan`, confirm it matches the rollback intent, and apply.
+7. Verify pods, Services, endpoints, ingress/HTTPRoutes, load balancers, DNS,
+   and HTTPS.
+
+Do not restore an old configuration by manually deleting AWS or Kubernetes
+resources outside Terraform. Restore ownership through the environment
+Terraform state and then reconcile.
 
 ## State and migration procedures
 

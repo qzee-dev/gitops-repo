@@ -18,6 +18,16 @@ variable "domain_suffix" {
   type = string
 }
 
+variable "application_hostname" {
+  type    = string
+  default = ""
+}
+
+variable "api_hostname" {
+  type    = string
+  default = ""
+}
+
 variable "grafana_hostname" {
   type = string
 }
@@ -68,4 +78,14 @@ variable "kibana_hostname" {
 variable "envoy_gateway_chart_version" {
   type    = string
   default = "v1.10.0"
+}
+
+variable "ingress_service_type" {
+  type    = string
+  default = "LoadBalancer"
+
+  validation {
+    condition     = contains(["LoadBalancer", "ClusterIP", "NodePort"], var.ingress_service_type)
+    error_message = "ingress_service_type must be LoadBalancer, ClusterIP, or NodePort."
+  }
 }

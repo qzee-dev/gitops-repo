@@ -5,6 +5,7 @@ domainSuffix: example.invalid
 tlsEnabled: true
 hostnames:
   frontend: app.example.invalid
+  api: api.example.invalid
   grafana: grafana.example.invalid
   prometheus: prometheus.example.invalid
 frontend:
@@ -15,6 +16,9 @@ logging:
   enabled: false
   kibanaHostname: kibana.example.invalid
   kibanaService: kibana-kb-http
+argocd:
+  enabled: false
+  hostname: argocd.example.invalid
 issuer:
   create: true
   name: letsencrypt-dns01
