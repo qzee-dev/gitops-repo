@@ -1,0 +1,73 @@
+name: GitOps Platform CI
+
+on:
+  pull_request:
+    paths:
+      - "k8s/**"
+      - "Ecr-Repo/**"
+      - ".github/workflows/**"
+  push:
+    branches: [main]
+    paths:
+      - "k8s/**"
+      - "Ecr-Repo/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  TF_VERSION: "1.10.5"
+
+jobs:
+  validate:
+    name: Validate and security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform format check
+        run: terraform fmt -check -recursive
+
+      - name: Validate all Terraform roots
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for root in \
+            k8s/dev/terraform \
+            k8s/staging/terraform \
+            k8s/production/terraform \
+            k8s/dev/terraform/ingress-dns01 \
+            Ecr-Repo; do
+            terraform -chdir="$root" init -backend=false -input=false
+            terraform -chdir="$root" validate
+          done
+
+      - name: Checkov - Kubernetes platform
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: k8s
+          framework: terraform
+          soft_fail: false
+          quiet: true
+
+      - name: Checkov - ECR
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: Ecr-Repo
+          framework: terraform
+          soft_fail: false
+          quiet: true

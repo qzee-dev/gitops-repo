@@ -1,0 +1,34 @@
+ # GitHub ruleset targeting the main branch
+BRANCH := main
+RULESET_TARGET := main
+
+# Pull request requirements
+REQUIRE_PULL_REQUEST := true
+ALLOW_DIRECT_PUSHES := false
+REQUIRED_APPROVALS := 1
+# Recommended when reviewing production infrastructure:
+PRODUCTION_REQUIRED_APPROVALS := 2
+DISMISS_STALE_APPROVALS := true
+REQUIRE_APPROVAL_OF_LATEST_PUSH := true
+REQUIRE_RESOLVED_CONVERSATIONS := true
+
+# CI status checks
+REQUIRE_STATUS_CHECKS := true
+REQUIRED_STATUS_CHECKS := Validate and security scan
+REQUIRE_BRANCH_UP_TO_DATE := true
+
+# Branch safeguards
+BLOCK_FORCE_PUSHES := true
+BLOCK_BRANCH_DELETION := true
+ALLOW_RULESET_BYPASS := false
+# Permit exceptions only through a documented emergency process.
+
+# Additional recommended controls
+REQUIRE_CODEOWNERS_REVIEW := recommended
+CODEOWNERS_SCOPE := k8s, Ecr-Repo, .github/workflows
+REQUIRE_SIGNED_COMMITS := recommended-if-supported
+
+# Separate GitHub Environment protection for deployment
+PRODUCTION_ENVIRONMENT := production
+PRODUCTION_REQUIRED_REVIEWERS := required
+PRODUCTION_ALLOWED_DEPLOYMENT_BRANCHES := main

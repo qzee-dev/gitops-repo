@@ -124,22 +124,95 @@ that gateway routes to services in only its own cluster.
 
 ```mermaid
 flowchart LR
-    Clients["Clients / DNS"] --> SharedNLB["Network-owned shared NLB"]
-    SharedNLB --> DevTG["Dev listener / target group"]
-    SharedNLB --> StageTG["Staging listener / target group"]
-    SharedNLB --> ProdTG["Production listener / target group"]
+    subgraph Source["fintech-platform"]
+        CI["GitHub Actions"]
+        Build["Build and scan<br/>one service image"]
+        Artifact["Release artifact<br/>ID, tag, digest, commit, run"]
+        CI --> Build --> Artifact
+    end
 
-    DevTG --> DevIngress["Dev ingress gateway<br/>dev cluster"]
-    StageTG --> StageIngress["Staging ingress gateway<br/>staging cluster"]
-    ProdTG --> ProdIngress["Production ingress gateway<br/>production cluster"]
+    ECR["Amazon ECR<br/>fintech-platform/&lt;service&gt;<br/>immutable tag and digest"]
+    Build --> ECR
 
-    DevTerraform["Dev Terraform root/state"] --> DevIngress
-    StageTerraform["Staging Terraform root/state"] --> StageIngress
-    ProdTerraform["Production Terraform root/state"] --> ProdIngress
+    subgraph Infrastructure["gitops-repo"]
+        Terraform["Environment Terraform roots<br/>and remote S3 state"]
+        Platform["Shared platform module"]
+        Addons["EKS add-ons<br/>Argo CD, KEDA, cert-manager,<br/>monitoring dependencies"]
+        Ingress["Environment ingress gateway<br/>Envoy / NGINX / F5 / ALB"]
+        Terraform --> Platform --> Addons
+        Platform --> Ingress
+    end
 
-    DevIngress --> DevServices["Dev services"]
-    StageIngress --> StageServices["Staging services"]
-    ProdIngress --> ProdServices["Production services"]
+    subgraph GitOps["fintech-enterprise-gitops-manifest"]
+        Chart["Shared Helm chart<br/>Deployment, Service, HPA, KEDA,<br/>PDB, NetworkPolicy, service account"]
+        Project["Argo CD project"]
+        AppSet["ApplicationSets"]
+        DevValues["Dev values<br/>reference only"]
+        StageValues["Staging values"]
+        ProdValues["Production values"]
+        Obs["Observability resources<br/>Prometheus, Grafana, Fluent Bit,<br/>Elasticsearch, OTel, Jaeger"]
+        AppSet --> Chart
+        Project -. scopes .-> AppSet
+    end
+
+    Artifact -->|"manual dev workflow"| DevDeploy["kubectl set immutable digest"]
+    Artifact -->|"promote and approve"| StageValues
+    Artifact -->|"promote with approval"| ProdValues
+    ECR -. image pull .-> DevDeploy
+
+    DevValues -. "reference only; excluded" .-> AppSet
+    StageValues --> AppSet
+    ProdValues --> AppSet
+
+    subgraph Dev["Existing EKS - dev"]
+        DevIngress["Ingress route"]
+        DevServices["Microservice namespaces<br/>ClusterIP Services"]
+        DevDeploy --> DevServices
+        DevIngress --> DevServices
+    end
+
+    subgraph Staging["Existing EKS - staging"]
+        StageArgo["Argo CD"]
+        StageIngress["Ingress route"]
+        StageServices["staging-&lt;service&gt; namespaces<br/>shared Helm workloads"]
+        StageArgo -->|"render and sync"| Chart
+        StageValues --> StageArgo
+        StageArgo --> StageServices
+        StageIngress --> StageServices
+    end
+
+    subgraph Production["Existing EKS - production"]
+        ProdArgo["Argo CD"]
+        ProdIngress["Ingress route"]
+        ProdServices["production-&lt;service&gt; namespaces<br/>shared Helm workloads"]
+        ProdArgo -->|"render and sync"| Chart
+        ProdValues --> ProdArgo
+        ProdArgo --> ProdServices
+        ProdIngress --> ProdServices
+    end
+
+    Addons -->|"installs Argo CD"| StageArgo
+    Addons -->|"installs Argo CD"| ProdArgo
+    Ingress --> DevIngress
+    Ingress --> StageIngress
+    Ingress --> ProdIngress
+
+    DNS["Clients / DNS"] --> DevIngress
+    DNS --> StageIngress
+    DNS --> ProdIngress
+
+    StageArgo -->|"automatic sync and self-heal"| Obs
+    ProdArgo -->|"Prune disabled / self-heal"| Obs
+
+    StageServices -. telemetry and logs .-> Obs
+    ProdServices -. telemetry and logs .-> Obs
+
+    Kafka["Kafka / external services"]
+    Databases["Databases and secrets"]
+    StageServices <-->|events and API calls| Kafka
+    ProdServices <-->|events and API calls| Kafka
+    StageServices --> Databases
+    ProdServices --> Databases
 ```
 
 The diagram shows the desired ownership and traffic separation, not a feature

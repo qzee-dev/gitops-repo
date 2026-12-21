@@ -1,0 +1,361 @@
+name: GitOps Platform CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "k8s/**"
+      - ".github/workflows/**"
+  schedule:
+    - cron: "15 6 * * *"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to plan or apply
+        required: true
+        type: choice
+        options: [dev, staging, production]
+        default: staging
+      action:
+        description: Operation
+        required: true
+        type: choice
+        options: [plan, apply]
+        default: plan
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  TF_VERSION: "1.10.5"
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  TF_STATE_REGION: ${{ vars.TF_STATE_REGION || vars.AWS_REGION }}
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+jobs:
+  plan:
+    name: Plan ${{ inputs.environment || 'dev' }}
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: gitops-platform-${{ inputs.environment || 'dev' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+      AWS_ROLE_TO_ASSUME_DEV_PLAN: ${{ vars.AWS_ROLE_TO_ASSUME_DEV_PLAN }}
+      AWS_ROLE_TO_ASSUME_STAGING_PLAN: ${{ vars.AWS_ROLE_TO_ASSUME_STAGING_PLAN }}
+      AWS_ROLE_TO_ASSUME_PRODUCTION_PLAN: ${{ vars.AWS_ROLE_TO_ASSUME_PRODUCTION_PLAN }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Require main for manual runs
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Manual plan/apply runs must use the main branch."
+          exit 1
+
+      - name: Validate configuration and select plan role
+        id: role
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -n "$TF_STATE_BUCKET" || {
+            echo "::error::TF_STATE_BUCKET is required"
+            exit 1
+          }
+          test -n "$TF_STATE_REGION" || {
+            echo "::error::TF_STATE_REGION or AWS_REGION is required"
+            exit 1
+          }
+          test -n "$AWS_REGION" || {
+            echo "::error::AWS_REGION is required"
+            exit 1
+          }
+
+          case "$ENVIRONMENT" in
+            dev) role="$AWS_ROLE_TO_ASSUME_DEV_PLAN" ;;
+            staging) role="$AWS_ROLE_TO_ASSUME_STAGING_PLAN" ;;
+            production) role="$AWS_ROLE_TO_ASSUME_PRODUCTION_PLAN" ;;
+            *)
+              echo "::error::Unsupported environment: $ENVIRONMENT"
+              exit 1
+              ;;
+          esac
+
+          test -n "$role" || {
+            echo "::error::Plan role is not configured for $ENVIRONMENT"
+            exit 1
+          }
+          printf 'arn=%s\n' "$role" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.role.outputs.arn }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-plan-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Require environment variables file
+        working-directory: k8s/${{ env.ENVIRONMENT }}/terraform
+        run: |
+          test -f terraform.tfvars || {
+            echo "::error::terraform.tfvars is required for this environment"
+            exit 1
+          }
+
+      - name: Create backend configuration
+        working-directory: k8s/${{ env.ENVIRONMENT }}/terraform
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > backend.hcl <<EOF
+          bucket       = "${TF_STATE_BUCKET}"
+          key          = "gitops-repo/${ENVIRONMENT}/terraform.tfstate"
+          region       = "${TF_STATE_REGION}"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+
+      - name: Create and render plan
+        working-directory: k8s/${{ env.ENVIRONMENT }}/terraform
+        run: |
+          terraform init -backend-config=backend.hcl -input=false
+          terraform plan -input=false -var-file=terraform.tfvars -out=environment.tfplan
+          terraform show -no-color environment.tfplan > environment.tfplan.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitops-${{ env.ENVIRONMENT }}-plan-${{ github.run_id }}
+          path: |
+            k8s/${{ env.ENVIRONMENT }}/terraform/environment.tfplan
+            k8s/${{ env.ENVIRONMENT }}/terraform/environment.tfplan.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  apply:
+    name: Apply ${{ inputs.environment }}
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply'
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: ${{ inputs.environment }}
+    concurrency:
+      group: gitops-platform-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      AWS_ROLE_TO_ASSUME_DEV_APPLY: ${{ vars.AWS_ROLE_TO_ASSUME_DEV_APPLY }}
+      AWS_ROLE_TO_ASSUME_STAGING_APPLY: ${{ vars.AWS_ROLE_TO_ASSUME_STAGING_APPLY }}
+      AWS_ROLE_TO_ASSUME_PRODUCTION_APPLY: ${{ vars.AWS_ROLE_TO_ASSUME_PRODUCTION_APPLY }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Validate configuration and select apply role
+        id: role
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -n "$TF_STATE_BUCKET" || {
+            echo "::error::TF_STATE_BUCKET is required"
+            exit 1
+          }
+          test -n "$TF_STATE_REGION" || {
+            echo "::error::TF_STATE_REGION or AWS_REGION is required"
+            exit 1
+          }
+          test -n "$AWS_REGION" || {
+            echo "::error::AWS_REGION is required"
+            exit 1
+          }
+
+          case "$ENVIRONMENT" in
+            dev) role="$AWS_ROLE_TO_ASSUME_DEV_APPLY" ;;
+            staging) role="$AWS_ROLE_TO_ASSUME_STAGING_APPLY" ;;
+            production) role="$AWS_ROLE_TO_ASSUME_PRODUCTION_APPLY" ;;
+            *)
+              echo "::error::Unsupported environment: $ENVIRONMENT"
+              exit 1
+              ;;
+          esac
+
+          test -n "$role" || {
+            echo "::error::Apply role is not configured for $ENVIRONMENT"
+            exit 1
+          }
+          printf 'arn=%s\n' "$role" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.role.outputs.arn }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-apply-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gitops-${{ env.ENVIRONMENT }}-plan-${{ github.run_id }}
+          path: k8s/${{ env.ENVIRONMENT }}/terraform
+
+      - name: Restore backend configuration
+        working-directory: k8s/${{ env.ENVIRONMENT }}/terraform
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > backend.hcl <<EOF
+          bucket       = "${TF_STATE_BUCKET}"
+          key          = "gitops-repo/${ENVIRONMENT}/terraform.tfstate"
+          region       = "${TF_STATE_REGION}"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+
+      - name: Apply reviewed plan
+        working-directory: k8s/${{ env.ENVIRONMENT }}/terraform
+        run: |
+          terraform init -backend-config=backend.hcl -input=false
+          terraform apply -input=false environment.tfplan
+
+  drift:
+    name: Drift check - ${{ matrix.environment }}
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, staging, production]
+    concurrency:
+      group: gitops-platform-${{ matrix.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ENVIRONMENT: ${{ matrix.environment }}
+      AWS_ROLE_TO_ASSUME_DEV_PLAN: ${{ vars.AWS_ROLE_TO_ASSUME_DEV_PLAN }}
+      AWS_ROLE_TO_ASSUME_STAGING_PLAN: ${{ vars.AWS_ROLE_TO_ASSUME_STAGING_PLAN }}
+      AWS_ROLE_TO_ASSUME_PRODUCTION_PLAN: ${{ vars.AWS_ROLE_TO_ASSUME_PRODUCTION_PLAN }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Validate configuration and select plan role
+        id: role
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -n "$TF_STATE_BUCKET" || {
+            echo "::error::TF_STATE_BUCKET is required"
+            exit 1
+          }
+          test -n "$TF_STATE_REGION" || {
+            echo "::error::TF_STATE_REGION or AWS_REGION is required"
+            exit 1
+          }
+          test -n "$AWS_REGION" || {
+            echo "::error::AWS_REGION is required"
+            exit 1
+          }
+
+          case "$ENVIRONMENT" in
+            dev) role="$AWS_ROLE_TO_ASSUME_DEV_PLAN" ;;
+            staging) role="$AWS_ROLE_TO_ASSUME_STAGING_PLAN" ;;
+            production) role="$AWS_ROLE_TO_ASSUME_PRODUCTION_PLAN" ;;
+            *)
+              echo "::error::Unsupported environment: $ENVIRONMENT"
+              exit 1
+              ;;
+          esac
+
+          test -n "$role" || {
+            echo "::error::Plan role is not configured for $ENVIRONMENT"
+            exit 1
+          }
+          printf 'arn=%s\n' "$role" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.role.outputs.arn }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-drift-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Require environment variables file
+        working-directory: k8s/${{ matrix.environment }}/terraform
+        run: |
+          test -f terraform.tfvars || {
+            echo "::error::terraform.tfvars is required for this environment"
+            exit 1
+          }
+
+      - name: Create backend configuration
+        working-directory: k8s/${{ matrix.environment }}/terraform
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > backend.hcl <<EOF
+          bucket       = "${TF_STATE_BUCKET}"
+          key          = "gitops-repo/${ENVIRONMENT}/terraform.tfstate"
+          region       = "${TF_STATE_REGION}"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+
+      - name: Detect drift
+        working-directory: k8s/${{ matrix.environment }}/terraform
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform init -backend-config=backend.hcl -input=false
+
+          set +e
+          terraform plan -input=false -detailed-exitcode \
+            -var-file=terraform.tfvars -out=drift.tfplan
+          plan_exit_code=$?
+          set -e
+
+          case "$plan_exit_code" in
+            0)
+              echo "No drift detected in $ENVIRONMENT."
+              ;;
+            1)
+              exit 1
+              ;;
+            2)
+              echo "::error::Drift detected in $ENVIRONMENT."
+              exit 1
+              ;;
+            *)
+              exit "$plan_exit_code"
+              ;;
+          esac

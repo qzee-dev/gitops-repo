@@ -201,3 +201,21 @@ manage the same cluster add-on or release. Existing dev local state must be
 migrated to the dev S3 key as described in the [runbook](RUNBOOK.md). The
 cluster, VPC, and worker nodes are owned by other infrastructure; this
 repository bootstraps add-ons and ingress only.
+
+## CI/CD
+
+The [`GitOps Platform CI/CD` workflow](./.github/workflows/cicd.yml) provides:
+
+- pull-request format, Terraform validation, and Checkov security gates;
+- OIDC-based AWS authentication with no long-lived credentials;
+- environment-specific plan artifacts for approved applies;
+- protected GitHub Environment approval for applies, especially production;
+- serialized apply operations to prevent state races; and
+- scheduled drift plans for dev, staging, and production.
+
+Configure repository or environment variables `AWS_ROLE_TO_ASSUME`,
+`AWS_REGION`, `TF_STATE_BUCKET`, and optionally `TF_STATE_REGION`. Production
+must use a protected GitHub Environment with required reviewers. GitHub-hosted
+runners need network access to private EKS endpoints, or the apply workflow
+must run on a self-hosted/private runner. Terraform controls cluster
+add-ons and ingress; Argo CD remains the source of truth for applications.
