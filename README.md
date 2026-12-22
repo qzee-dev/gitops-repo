@@ -264,4 +264,86 @@ flowchart LR
     EcrApproval --> EcrApply["Apply that exact plan"]
   end
 ```
+
+
+
+
+```mermaid
+
+flowchart TB
+  Repo["GitHub repository"]
+
+  subgraph CI["Continuous Integration"]
+    direction LR
+    K8sCI["Kubernetes CI<br/>Format · Validate · Checkov"]
+    EcrCI["ECR CI<br/>Format · Validate · Checkov"]
+  end
+
+  Repo --> K8sCI
+  Repo --> EcrCI
+
+  subgraph CD["Continuous Delivery"]
+    direction LR
+
+    subgraph K8sCD["Kubernetes CD"]
+      K8sMerge["Merge k8s changes to main"] --> K8sPlan["Plan dev"]
+      K8sDispatch["Manual run<br/>Select environment and action"] --> K8sSelectedPlan["Plan selected environment"]
+      K8sSelectedPlan --> K8sChoice{"Apply?"}
+      K8sChoice -->|No| K8sArtifact["Save short-lived plan"]
+      K8sChoice -->|Yes| K8sApproval["Environment approval"]
+      K8sApproval --> K8sApply["Apply reviewed plan"]
+      K8sSchedule["Daily schedule"] --> K8sDrift["Check drift"]
+    end
+
+    subgraph EcrCD["ECR CD"]
+      EcrMerge["Merge ECR changes to main"] --> EcrPlan["Plan ECR changes"]
+      EcrDispatch["Manual run<br/>Plan or apply"] --> EcrManualPlan["Plan ECR changes"]
+      EcrManualPlan --> EcrChoice{"Apply?"}
+      EcrChoice -->|No| EcrArtifact["Save short-lived plan"]
+      EcrChoice -->|Yes| EcrApproval["ECR environment approval"]
+      EcrApproval --> EcrApply["Apply reviewed plan"]
+    end
+  end
+
+  Repo --> K8sMerge
+  Repo --> EcrMerge
+
+  subgraph AWS["AWS — separately managed accounts or environments"]
+    subgraph EcrAccount["ECR account"]
+      EcrInfra["ECR Terraform resources"]
+      EcrState["ECR Terraform state"]
+    end
+
+    subgraph K8sAccount["Kubernetes account"]
+      Dev["Dev Kubernetes infrastructure"]
+      Staging["Staging Kubernetes infrastructure"]
+      Production["Production Kubernetes infrastructure"]
+      K8sState["Kubernetes Terraform state"]
+    end
+  end
+
+  EcrApply --> EcrInfra
+  EcrPlan -.-> EcrState
+  EcrApply -.-> EcrState
+
+  K8sPlan --> Dev
+  K8sApply --> Dev
+  K8sDrift --> Dev
+  K8sDrift --> Staging
+  K8sDrift --> Production
+  K8sPlan -.-> K8sState
+  K8sApply -.-> K8sState
+  K8sDrift -.-> K8sState
+
+```
+
+
+
+
+
+
+
+
+
+
   
