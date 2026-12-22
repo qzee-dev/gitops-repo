@@ -1,0 +1,53 @@
+name: ECR CI
+
+on:
+  pull_request:
+    paths:
+      - "Ecr-Repo/**"
+      - ".github/workflows/ecr-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Ecr-Repo/**"
+      - ".github/workflows/ecr-*.yml"
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  TF_VERSION: "1.10.5"
+
+jobs:
+  validate:
+    name: Validate and scan ECR
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform format check
+        run: terraform -chdir=Ecr-Repo fmt -check -recursive
+
+      - name: Validate ECR Terraform
+        run: |
+          terraform -chdir=Ecr-Repo init -backend=false -input=false
+          terraform -chdir=Ecr-Repo validate
+
+      - name: Checkov - ECR
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: Ecr-Repo
+          framework: terraform
+          soft_fail: false
+          quiet: true
