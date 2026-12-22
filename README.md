@@ -219,3 +219,49 @@ must use a protected GitHub Environment with required reviewers. GitHub-hosted
 runners need network access to private EKS endpoints, or the apply workflow
 must run on a self-hosted/private runner. Terraform controls cluster
 add-ons and ingress; Argo CD remains the source of truth for applications.
+
+
+
+
+```mermaid
+flowchart LR
+  subgraph K8S_CI["Kubernetes CI — gitops-ci.yml"]
+    direction TB
+    K8sPR["Pull request: k8s/**"] --> K8sChecks["Format → Validate Kubernetes roots → Checkov"]
+    K8sChecks --> K8sGate{"Required checks, reviews,<br/>and conversations satisfied?"}
+    K8sGate -->|No| K8sFix["Resolve issues"]
+    K8sFix --> K8sPR
+    K8sGate -->|Yes| K8sMerge["Merge to main"]
+  end
+
+  subgraph K8S_CD["Kubernetes CD — gitops-cd.yml"]
+    direction TB
+    K8sMerge --> K8sDevPlan["Plan dev"]
+    K8sDispatch["Manual dispatch<br/>choose environment and action"] --> K8sPlan["Plan selected environment"]
+    K8sPlan --> K8sApplyChoice{"Apply selected?"}
+    K8sApplyChoice -->|No| K8sArtifact["Save short-lived plan"]
+    K8sApplyChoice -->|Yes| K8sApproval["Environment approval"]
+    K8sApproval --> K8sApply["Apply that exact plan"]
+    K8sSchedule["Daily schedule"] --> K8sDrift["Check drift<br/>dev / staging / production"]
+  end
+
+  subgraph ECR_CI["ECR CI — ecr-ci.yml"]
+    direction TB
+    EcrPR["Pull request: Ecr-Repo/**"] --> EcrChecks["Format → Validate ECR → Checkov"]
+    EcrChecks --> EcrGate{"Required checks, reviews,<br/>and conversations satisfied?"}
+    EcrGate -->|No| EcrFix["Resolve issues"]
+    EcrFix --> EcrPR
+    EcrGate -->|Yes| EcrMerge["Merge to main"]
+  end
+
+  subgraph ECR_CD["ECR CD — ecr-cd.yml"]
+    direction TB
+    EcrMerge --> EcrPushPlan["Plan ECR changes"]
+    EcrDispatch["Manual dispatch<br/>choose plan or apply"] --> EcrPlan["Plan ECR changes"]
+    EcrPlan --> EcrApplyChoice{"Apply selected?"}
+    EcrApplyChoice -->|No| EcrArtifact["Save short-lived plan"]
+    EcrApplyChoice -->|Yes| EcrApproval["ECR environment approval"]
+    EcrApproval --> EcrApply["Apply that exact plan"]
+  end
+```
+  
